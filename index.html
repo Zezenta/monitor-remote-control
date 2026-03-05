@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <title>ASUS TUF Remote</title>
+    <style>
+        :root {
+            --primary: #ffcc00; --bg: #0b0b0b; --card-bg: #151515; --text: #ffffff;
+            --text-dim: #888888; --glow: rgba(255, 204, 0, 0.3);
+        }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; touch-action: manipulation; }
+        body {
+            font-family: 'Consolas', 'Monaco', monospace; background-color: var(--bg); color: var(--text);
+            margin: 0; display: flex; justify-content: center; align-items: center; height: 100dvh; width: 100vw;
+            overflow: hidden; position: fixed; padding: 10px;
+        }
+        .container {
+            background-color: var(--card-bg); padding: 1rem 1.2rem; border-radius: 20px; border: 1px solid #2a2a2a;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8); width: 100%; max-width: 400px; position: relative;
+            overflow: hidden; display: flex; flex-direction: column;
+        }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+        h1 { font-size: 0.9rem; letter-spacing: 2px; color: var(--primary); text-transform: uppercase; text-align: center; flex-grow: 1; }
+        .config-btn, .music-toggle {
+            background: #1a1a1a; border: 1px solid #333; color: var(--text-dim); font-size: 1rem;
+            cursor: pointer; padding: 8px; border-radius: 10px; width: 45px; height: 35px; display: flex; align-items: center; justify-content: center;
+        }
+        .music-toggle.active { background: var(--primary); color: #000; box-shadow: 0 0 15px var(--glow); }
+        .player-selector { margin-bottom: 1rem; display: none; }
+        .player-selector.active { display: block; }
+        select { width: 100%; background: #222; color: var(--primary); border: 1px solid #333; padding: 8px; border-radius: 8px; font-family: inherit; outline: none; }
+        .control-group { margin-bottom: 0.8rem; }
+        label { display: flex; justify-content: space-between; font-size: 0.7rem; text-transform: uppercase; color: var(--text-dim); margin-bottom: 0.4rem; }
+        .val-badge { background: var(--primary); color: #000; padding: 1px 6px; border-radius: 4px; font-size: 0.85rem; }
+        input[type="range"] { width: 100%; height: 40px; background: transparent; -webkit-appearance: none; cursor: pointer; }
+        input[type="range"]::-webkit-slider-runnable-track { width: 100%; height: 10px; background: #222; border-radius: 5px; }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none; width: 35px; height: 35px; background: var(--primary);
+            border-radius: 50%; border: 4px solid #151515; margin-top: -12px;
+        }
+        .progress-container { margin-bottom: 1rem; }
+        #media-progress { height: 30px; }
+        #media-progress::-webkit-slider-runnable-track { height: 6px; }
+        #media-progress::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -7px; }
+        .time-labels { display: flex; justify-content: space-between; font-size: 0.65rem; color: var(--text-dim); margin-top: -5px; }
+        .track-controls { display: none; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 0.8rem; }
+        .track-controls.active { display: grid; }
+        .media-container { display: grid; grid-template-columns: 1fr 2fr 1fr; gap: 8px; margin-bottom: 1rem; }
+        .media-btn { background: #1a1a1a; color: var(--primary); border: 1px solid #333; padding: 10px 2px; border-radius: 10px; font-family: inherit; font-size: 0.8rem; font-weight: bold; }
+        .media-btn:active { background: var(--primary); color: #000; }
+        .status-container { text-align: center; border-top: 1px solid #222; padding-top: 0.8rem; }
+        #status-text { font-size: 0.65rem; letter-spacing: 1px; color: #ffcc00; }
+        #status-text.connected { color: #00ff88; }
+        #config-overlay {
+            display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(11, 11, 11, 0.98); z-index: 100; flex-direction: column;
+            justify-content: center; align-items: center; padding: 2rem; border-radius: 20px; border: 1px solid var(--primary);
+        }
+        #config-overlay.active { display: flex; }
+        #seek-input { background: #222; border: 2px solid #333; color: var(--primary); font-size: 3rem; width: 150px; text-align: center; border-radius: 12px; margin-bottom: 2rem; font-family: inherit; }
+        .config-actions { display: flex; gap: 10px; width: 100%; }
+        .save-btn { background: var(--primary); color: #000; flex: 2; padding: 12px; border: none; border-radius: 10px; font-weight: bold; }
+        .cancel-btn { background: #333; color: #fff; flex: 1; padding: 12px; border: none; border-radius: 10px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div id="config-overlay">
+            <div style="color:var(--primary);margin-bottom:1rem">Seek Seconds</div>
+            <input type="number" id="seek-input" inputmode="numeric">
+            <div class="config-actions"><button class="cancel-btn" onclick="toggleConfig()">Back</button><button class="save-btn" onclick="saveConfig()">Save</button></div>
+        </div>
+        <div class="header">
+            <button class="music-toggle" id="music-toggle" onclick="toggleMusicMode()">🎵</button>
+            <h1>TUF REMOTE</h1>
+            <button class="config-btn" onclick="toggleConfig()">⚙️</button>
+        </div>
+                <div class="player-selector" id="player-selector">
+                    <select id="player-list" onchange="selectPlayer(this.value)">
+                    </select>
+                </div>
+        
+        <div class="control-group"><label>Brightness <span class="val-badge" id="brightness-val">--</span></label><input type="range" id="brightness" min="0" max="100" class="tap-slider"></div>
+        <div class="control-group"><label>Volume <span class="val-badge" id="volume-val">--</span></label><input type="range" id="volume" min="0" max="100" class="tap-slider"></div>
+        <div class="control-group"><label>Contrast <span class="val-badge" id="contrast-val">--</span></label><input type="range" id="contrast" min="0" max="100" class="tap-slider"></div>
+        <div class="progress-container">
+            <input type="range" id="media-progress" min="0" max="100" value="0" class="tap-slider">
+            <div class="time-labels"><span id="current-time">0:00</span><span id="total-time">0:00</span></div>
+        </div>
+        <div class="track-controls" id="track-controls">
+            <button class="media-btn" onclick="skipTrack('previous')">PREV</button>
+            <button class="media-btn" onclick="skipTrack('next')">NEXT</button>
+        </div>
+        <div class="media-container">
+            <button class="media-btn" id="seek-back-btn" onclick="seekMedia('back')">-5s</button>
+            <button class="media-btn" id="media-btn-main" onclick="toggleMedia()">PLAY</button>
+            <button class="media-btn" id="seek-fwd-btn" onclick="seekMedia('forward')">+5s</button>
+        </div>
+        <div class="status-container"><span id="status-text">Status: Ready</span></div>
+    </div>
+
+    <script>
+        const statusEl = document.getElementById('status-text');
+        const playerList = document.getElementById('player-list');
+        const mediaBtnMain = document.getElementById('media-btn-main');
+        let pendingUpdate = {}; let isSending = false; let isSeeking = false;
+        let seekSeconds = localStorage.getItem('seekSeconds') || 5;
+        let musicMode = localStorage.getItem('musicMode') === 'true';
+        let currentPlayer = "";
+
+        async function apiFetch(path, body = null) {
+            try {
+                const opt = body ? { method: 'POST', body: new URLSearchParams(body) } : { method: 'GET' };
+                const res = await fetch(path, opt);
+                return res.ok ? await res.json() : null;
+            } catch (e) { return null; }
+        }
+
+        async function refreshStatus() {
+            const data = await apiFetch('/api/status');
+            if (data) {
+                updateSlider('brightness', data.brightness);
+                updateSlider('volume', data.volume);
+                updateSlider('contrast', data.contrast);
+                statusEl.innerText = "Status: Connected"; statusEl.className = "connected";
+            }
+        }
+
+        async function fetchPlayers() {
+            if (!musicMode) return;
+            const data = await apiFetch('/api/media/players');
+            if (data) {
+                playerList.innerHTML = '';
+                if (data.length === 0) {
+                    const opt = document.createElement('option'); opt.innerText = "No media playing";
+                    playerList.appendChild(opt); currentPlayer = "";
+                } else {
+                    let exists = false;
+                    data.forEach(p => {
+                        const opt = document.createElement('option'); opt.value = p.id; opt.innerText = p.title.substring(0, 35);
+                        if (p.id === currentPlayer) { opt.selected = true; exists = true; }
+                        playerList.appendChild(opt);
+                    });
+                    if (!exists) { currentPlayer = data[0].id; playerList.value = currentPlayer; }
+                }
+            }
+        }
+
+        async function fetchProgress() {
+            if (isSeeking || !musicMode) return;
+            const d = await apiFetch(`/api/media/progress?player=${currentPlayer}`);
+            if (d) {
+                mediaBtnMain.innerText = d.status === 'Playing' ? 'PAUSE' : 'PLAY';
+                const mp = document.getElementById('media-progress');
+                if (d.length > 0) {
+                    mp.max = d.length;
+                    document.getElementById('total-time').innerText = formatTime(d.length);
+                }
+                mp.value = d.position;
+                document.getElementById('current-time').innerText = formatTime(d.position);
+            }
+        }
+
+        // Sliders
+        document.querySelectorAll('.tap-slider').forEach(slider => {
+            const handleUpdate = (e) => {
+                const rect = slider.getBoundingClientRect();
+                const x = (e.clientX || (e.touches && e.touches[0].clientX)) - rect.left;
+                const val = Math.round(Math.max(0, Math.min(1, x / rect.width)) * (slider.max - slider.min) + parseInt(slider.min));
+                slider.value = val;
+                if (slider.id === 'media-progress') {
+                    document.getElementById('current-time').innerText = formatTime(val);
+                } else {
+                    const code = slider.id === 'brightness' ? 16 : (slider.id === 'volume' ? 98 : 18);
+                    document.getElementById(slider.id + '-val').innerText = val;
+                    pendingUpdate[code] = val; processQueue();
+                }
+            };
+            slider.addEventListener('touchstart', (e) => { if(slider.id === 'media-progress') isSeeking = true; handleUpdate(e); }, {passive: true});
+            slider.addEventListener('touchmove', handleUpdate, {passive: true});
+            slider.addEventListener('touchend', () => {
+                if(slider.id === 'media-progress') {
+                    apiFetch('/api/media/seek_abs', { seconds: slider.value, player: currentPlayer });
+                    setTimeout(() => isSeeking = false, 800);
+                }
+            });
+        });
+
+        async function processQueue() {
+            if (isSending) return;
+            const codes = Object.keys(pendingUpdate); if (codes.length === 0) return;
+            const code = codes[0], value = pendingUpdate[code]; delete pendingUpdate[code];
+            isSending = true;
+            await apiFetch('/api/set', { vcp: code, value: value });
+            setTimeout(() => { isSending = false; processQueue(); }, 100);
+        }
+
+        function toggleMedia() { 
+            mediaBtnMain.innerText = mediaBtnMain.innerText === 'PLAY' ? 'PAUSE' : 'PLAY';
+            apiFetch('/api/media/toggle', { player: currentPlayer }); 
+        }
+        function skipTrack(dir) { apiFetch('/api/media/skip', { direction: dir, player: currentPlayer }); }
+        function seekMedia(dir) { apiFetch('/api/media/seek', { direction: dir, seconds: seekSeconds, player: currentPlayer }); }
+        
+        function formatTime(secs) { const h = Math.floor(secs/3600), m = Math.floor((secs%3600)/60), s = Math.floor(secs%60); return (h>0?h+":":"")+(m<10&&h>0?"0":"")+m+":"+(s<10?"0":"")+s; }
+        function updateSlider(id, val) { const el = document.getElementById(id); if (el) { el.value = val; document.getElementById(id + '-val').innerText = val; } }
+        function toggleMusicMode() { musicMode = !musicMode; localStorage.setItem('musicMode', musicMode); applyMusicMode(); }
+        function applyMusicMode() {
+            document.getElementById('track-controls').classList.toggle('active', musicMode);
+            document.getElementById('player-selector').classList.toggle('active', musicMode);
+            document.getElementById('music-toggle').classList.toggle('active', musicMode);
+            if (musicMode) fetchPlayers();
+        }
+        function selectPlayer(val) { currentPlayer = val; fetchProgress(); }
+        const configOverlay = document.getElementById('config-overlay');
+        const seekInput = document.getElementById('seek-input');
+        function toggleConfig() { configOverlay.classList.toggle('active'); if (configOverlay.classList.contains('active')) seekInput.focus(); }
+        function saveConfig() { if (seekInput.value) { seekSeconds = parseInt(seekInput.value); localStorage.setItem('seekSeconds', seekSeconds); updateSeekLabels(); toggleConfig(); } }
+        function updateSeekLabels() { document.getElementById('seek-back-btn').innerText = `-${seekSeconds}s`; document.getElementById('seek-fwd-btn').innerText = `+${seekSeconds}s`; seekInput.value = seekSeconds; }
+
+        refreshStatus(); updateSeekLabels(); applyMusicMode();
+        setInterval(fetchPlayers, 60000); // Heartbeat refresh every 1 minute
+        setInterval(fetchProgress, 2000);
+    </script>
+</body>
+</html>
