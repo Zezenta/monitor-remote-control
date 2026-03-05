@@ -1,20 +1,47 @@
 # Monitor Remote Control
 
-Este es un sistema simple para controlar tu monitor ASUS VG279Q1A desde cualquier dispositivo en tu red local (como tu celular).
+This project is a web-based remote control for the ASUS VG279Q1A (and other DDC/CI compatible monitors) from any device in your local network, such as your smartphone. It allows you to control monitor hardware settings, system volume, and media playback.
 
-## Requisitos
-- **ddcutil**: Ya está instalado y configurado en tu sistema Arch Linux.
-- **Python 3**: Ya está instalado.
+## Features
+- **Hardware Control**: Adjust Brightness, Contrast, and Volume directly via DDC/CI.
+- **System Volume**: Control Linux system volume using `pactl`.
+- **Media Control**: Play/Pause, Skip, and Seek media players (Spotify, VLC, Chrome tabs).
+- **YouTube Music Fix**: Special logic to handle Chrome's unresponsive media controls by migrating focus to a "Brave" instance.
+- **Progress Sync**: Real-time progress bar and track length updates.
+- **Dual Logs**: Console shows server requests, while `shell.log` tracks background command execution.
 
-## Cómo usarlo
-1. Navega a esta carpeta: `cd /home/zezenta/Desktop/Coding/proof-of-concepts/monitor-remote/`
-2. Ejecuta el servidor: `./run.sh`
-3. El servidor te mostrará una dirección IP (algo como `http://192.168.0.105:8088`).
-4. Abre esa dirección en el navegador de tu celular.
+## Requirements
+- **ddcutil**: To change monitor hardware settings.
+- **pactl**: To control system audio.
+- **playerctl**: To interact with MPRIS media players.
+- **browser-playerctl**: A browser extension to expose individual Chrome/Chromium tabs as separate media players.
+- **Python 3**: To run the backend server.
 
-## Controles
-- **Brightness**: Ajusta el brillo del monitor.
-- **Volume**: Ajusta el volumen de los altavoces del monitor.
-- **Contrast**: Ajusta el contraste.
+## Installation & Setup
 
-*Nota: Los cambios pueden tardar un segundo en aplicarse ya que el protocolo DDC/CI es un poco lento.*
+1. **Install dependencies**:
+   ```bash
+   sudo pacman -S ddcutil playerctl libpulse
+   ```
+2. **Setup DDC/CI**: Ensure your user has permissions to access `/dev/i2c-*` devices.
+3. **Browser Extension**: Install [browser-playerctl](https://github.com/beingmohit/browser-playerctl) in your browser to enable per-tab media control.
+4. **Configure Bus**: Identify your monitor bus using `ddcutil detect` and update the `BUS` variable in `server.py`.
+
+## Usage
+
+1. **Start the server**:
+   ```bash
+   ./run.sh
+   ```
+2. **Access the remote**: Open your phone's browser and go to `http://<YOUR_PC_IP>:8090`.
+3. **PWA Mode**: On iOS/Android, use "Add to Home Screen" for a full-screen, app-like experience.
+
+## Technical Details
+
+### YouTube Music Migration Logic
+YouTube Music in Chrome often ignores `play-pause` or `position` commands via `playerctl`. This server implements a "Migration" trick:
+- It detects if a player is YouTube Music.
+- On the first interaction, it sends a `play` command to Chrome and then uses a "Brave" instance (which represents the active media focus) to handle subsequent `play-pause` and `seek` commands.
+
+### The "Double Toggle" Fix
+Some Chrome tabs don't expose track length metadata until they are interacted with. If the server detects a missing track length, it performs a silent "Double Play-Pause" to force the browser to expose the metadata via a Brave MPRIS instance.

@@ -15,7 +15,7 @@ from socketserver import ThreadingMixIn
 PORT = 8090
 BUS = 3
 
-# Cache en memoria
+# In-memory cache
 PLAYER_CACHE = {} # { id: {is_yt, title, status, length} }
 LAST_LIST_UPDATE = 0
 YT_CHROME_MIGRATED = False
@@ -83,11 +83,11 @@ def update_players_cache(force=False):
         
         clean = clean_media_title(title)
         new_cache[p] = {
-            # is_yt indica si es YouTube Music, lo que activa la lógica de migración a Brave
+            # is_yt indicates if it's YouTube Music, which triggers the Brave migration logic
             "is_yt": 'music.youtube.com' in url,
             "title": clean,
             "status": status,
-            "length": 0, # Se llenará en la primera query de progreso
+            "length": 0, # Will be filled during the first progress query
             "fixed": False
         }
     
@@ -99,7 +99,7 @@ def update_players_cache(force=False):
 def get_player_progress(p_id):
     if not p_id or p_id == "undefined": return {'position': 0, 'length': 0, 'status': 'Stopped'}
     
-    # 1. Obtenemos todo en una sola llamada a D-Bus (sin log para evitar spam cada 2s)
+    # 1. Fetch everything in a single D-Bus call (quiet=True to avoid spamming logs every 2s)
     out = get_output(['playerctl', '-p', p_id, 'metadata', '--format', '{{status}}|{{position}}|{{mpris:length}}'], quiet=True)
     
     status, pos, length = 'Stopped', 0.0, 0.0
@@ -107,16 +107,16 @@ def get_player_progress(p_id):
         parts = out.split('|')
         if len(parts) >= 1 and parts[0]: status = parts[0]
         
-        # 2. Manejo de Posición (Chrome.tab usa segundos, otros microsegundos)
+        # 2. Position Handling (Chrome.tab uses seconds, others use microseconds)
         if len(parts) >= 2 and parts[1]: 
             try:
                 val = float(parts[1])
-                # Si el valor es > 100000 es casi seguro microsegundos (100k ms = 0.1s)
-                # Las posiciones en segundos de canciones normales no llegan a esos numeros.
+                # If the value is > 100,000 it's almost certainly microseconds (100k ms = 0.1s)
+                # Standard song positions in seconds won't reach these high numbers.
                 pos = val / 1000000.0 if val > 100000 else val
             except: pass
             
-        # 3. Manejo de Longitud
+        # 3. Length Handling
         if len(parts) >= 3 and parts[2]:
             try:
                 val = float(parts[2])
@@ -129,7 +129,7 @@ def get_player_progress(p_id):
         if p_id in PLAYER_CACHE:
             is_yt = PLAYER_CACHE[p_id]["is_yt"]
             
-            # Si no tiene length, no es YouTube Music y es una pestaña de Chrome, intentamos el truco
+            # If length is 0, it's not YouTube Music, and it's a Chrome tab, try the "Double Toggle" trick
             if length == 0 and not is_yt and p_id.startswith('chrome') and not PLAYER_CACHE[p_id].get('fixed'):
                 needs_length_fix = True
                 PLAYER_CACHE[p_id]['fixed'] = True
@@ -139,14 +139,14 @@ def get_player_progress(p_id):
             else:
                 PLAYER_CACHE[p_id]["length"] = length
 
-    # 4. TRUCO DE LONGITUD: A veces Chrome (no YT Music) no expone la duración. 
-    # Al hacer play-pause dos veces, se "fuerza" a que aparezca una instancia de Brave
-    # que sí reporta la duración real del video/audio.
+    # 4. LENGTH TRICK: Sometimes Chrome (non-YT Music) doesn't expose the track length.
+    # By performing a double play-pause, we force a Brave instance to appear,
+    # which does report the actual video/audio duration.
     if needs_length_fix:
-        log(f"FIX: Forzando migración de {p_id} a Brave para obtener duración")
+        log(f"FIX: Forcing migration of {p_id} to Brave to retrieve track duration")
         run_cmd(['playerctl', '-p', p_id, 'play-pause'], quiet=True)
         run_cmd(['playerctl', '-p', p_id, 'play-pause'], quiet=True)
-        # Ahora intentamos pescar la duración de la instancia de Brave recién nacida
+        # Attempt to retrieve duration from the newly created Brave instance
         brave_player = get_brave_player()
         len_out = get_output(['playerctl', '-p', brave_player, 'metadata', '--format', '{{mpris:length}}'], quiet=True)
         try:
@@ -156,8 +156,8 @@ def get_player_progress(p_id):
                 if p_id in PLAYER_CACHE: PLAYER_CACHE[p_id]["length"] = length
         except: pass
 
-    # 5. Fix YT Music Status (YouTube Music es "especialito" y a veces no reporta 
-    # bien su estado en Chrome, así que usamos la instancia de Brave para confirmarlo)
+    # 5. Fix YT Music Status (YouTube Music is "picky" and sometimes fails to report 
+    # its status correctly in Chrome, so we use the Brave instance to verify it)
     if is_yt and status == 'Paused':
         brave_player = get_brave_player()
         brave_status = get_output(['playerctl', '-p', brave_player, 'status'], quiet=True)
@@ -175,7 +175,11 @@ class MonitorHandler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         url = urllib.parse.urlparse(self.path); path = url.path
         if path == '/api/status':
-            res = {'brightness': self.get_vcp_cached(0x10), 'volume': self.get_vcp_cached(0x62), 'contrast': self.get_vcp_cached(0x12)}
+            res = {
+                'brightness': self.get_vcp_cached(0x10), 
+                'volume': self.get_system_volume(), 
+                'contrast': self.get_vcp_cached(0x12)
+            }
             self.send_json(res); return
         elif path == '/api/media/players':
             self.send_json(update_players_cache()); return
@@ -202,8 +206,8 @@ class MonitorHandler(http.server.SimpleHTTPRequestHandler):
             with cache_lock:
                 if p_id in PLAYER_CACHE: is_yt = PLAYER_CACHE[p_id]["is_yt"]
             
-            # Lógica especial para YouTube Music: si es la primera vez que interactuamos, 
-            # forzamos play en Chrome para que se cree/focalice la instancia de Brave.
+            # Special logic for YouTube Music: on the first interaction, we force 'play'
+            # in Chrome to ensure the Brave MPRIS instance is created and focused.
             if is_yt:
                 if p_id == 'chrome':
                     if not YT_CHROME_MIGRATED:
@@ -222,7 +226,12 @@ class MonitorHandler(http.server.SimpleHTTPRequestHandler):
         elif path == '/api/set':
             v, val = params.get('vcp')[0], params.get('value')[0]
             log(f"ACTION: Set VCP {v} to {val}")
-            with i2c_lock: run_cmd(['ddcutil', 'setvcp', hex(int(v)), str(val), '--bus', str(BUS)], timeout=3)
+            
+            if int(v) == 98: # Volume
+                self.set_system_volume(val)
+            else:
+                with i2c_lock: run_cmd(['ddcutil', 'setvcp', hex(int(v)), str(val), '--bus', str(BUS)], timeout=3)
+            
             self.send_response(200); self.end_headers(); return
         elif path == '/api/media/seek_abs':
             target_id = p_id
@@ -230,8 +239,8 @@ class MonitorHandler(http.server.SimpleHTTPRequestHandler):
             with cache_lock:
                 if p_id in PLAYER_CACHE: is_yt = PLAYER_CACHE[p_id]["is_yt"]
             
-            # Lógica especial para YouTube Music: si es la primera vez que interactuamos, 
-            # forzamos play en Chrome para que se cree/focalice la instancia de Brave.
+            # Special logic for YouTube Music: on the first interaction, we force 'play'
+            # in Chrome to ensure the Brave MPRIS instance is created and focused.
             if is_yt:
                 if p_id != LAST_TOGGLED_PLAYER:
                     YT_CHROME_MIGRATED = False
@@ -254,8 +263,8 @@ class MonitorHandler(http.server.SimpleHTTPRequestHandler):
             with cache_lock:
                 if p_id in PLAYER_CACHE: is_yt = PLAYER_CACHE[p_id]["is_yt"]
             
-            # Lógica especial para YouTube Music: si es la primera vez que interactuamos, 
-            # forzamos play en Chrome para que se cree/focalice la instancia de Brave.
+            # Special logic for YouTube Music: on the first interaction, we force 'play'
+            # in Chrome to ensure the Brave MPRIS instance is created and focused.
             if is_yt:
                 if p_id != LAST_TOGGLED_PLAYER:
                     YT_CHROME_MIGRATED = False
@@ -282,8 +291,8 @@ class MonitorHandler(http.server.SimpleHTTPRequestHandler):
             with cache_lock:
                 if p_id in PLAYER_CACHE: is_yt = PLAYER_CACHE[p_id]["is_yt"]
             
-            # Lógica especial para YouTube Music: si es la primera vez que interactuamos, 
-            # forzamos play en Chrome para que se cree/focalice la instancia de Brave.
+            # Special logic for YouTube Music: on the first interaction, we force 'play'
+            # in Chrome to ensure the Brave MPRIS instance is created and focused.
             if is_yt:
                 if p_id != LAST_TOGGLED_PLAYER:
                     YT_CHROME_MIGRATED = False
@@ -307,12 +316,23 @@ class MonitorHandler(http.server.SimpleHTTPRequestHandler):
         self.wfile.write(json.dumps(data).encode())
 
     def get_vcp_cached(self, code):
-        # No usamos cache para el monitor para que sea real, pero lo hacemos seguro
+        # We don't use cache for hardware settings to ensure real-time values, but we use locks for safety
         hex_code = hex(code)
         with i2c_lock:
             res = get_output(['ddcutil', 'getvcp', hex_code, '--bus', str(BUS), '--terse'], timeout=3)
             try: return int(res.split()[3]) if len(res.split()) >= 4 else 0
             except: return 0
+
+    def get_system_volume(self):
+        res = get_output(['pactl', 'get-sink-volume', '@DEFAULT_SINK@'], quiet=True)
+        # Output format: Volume: front-left: 44563 /  68% / ...
+        try:
+            match = re.search(r'(\d+)%', res)
+            return int(match.group(1)) if match else 0
+        except: return 0
+
+    def set_system_volume(self, val):
+        run_cmd(['pactl', 'set-sink-volume', '@DEFAULT_SINK@', f'{val}%'], quiet=True)
 
 if __name__ == '__main__':
     import socket

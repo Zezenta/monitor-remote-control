@@ -67,6 +67,7 @@
 </head>
 <body>
     <div class="container">
+        <!-- Configuration Overlay -->
         <div id="config-overlay">
             <div style="color:var(--primary);margin-bottom:1rem">Seek Seconds</div>
             <input type="number" id="seek-input" inputmode="numeric">
@@ -163,7 +164,7 @@
             }
         }
 
-        // Sliders
+        // --- Slider Event Listeners ---
         document.querySelectorAll('.tap-slider').forEach(slider => {
             const handleUpdate = (e) => {
                 const rect = slider.getBoundingClientRect();
